@@ -13,7 +13,7 @@
 
 > `gh` CLI가 설치·로그인되어 있으면 AI가 Actions와 Release까지 직접 확인합니다.
 
-> `gh`가 없으면 AI는 push까지만 하고, GitHub 웹에서 확인할 주소를 알려줍니다.
+> `gh`가 없어도 이 저장소는 공개 저장소이므로 GitHub REST API(예: `https://api.github.com/repos/kwj6222-spec/amo/actions/workflows/release.yml/runs?branch=main&per_page=5`, `https://api.github.com/repos/kwj6222-spec/amo/releases/latest`)로 Actions와 Release를 확인할 수 있습니다. 둘 다 불가능할 때만 push 후 확인 링크를 안내하고 완료라고 단정하지 않습니다.
 
 ## 프롬프트 복사 영역
 
@@ -68,11 +68,12 @@
 - `gh` CLI가 설치되어 있고 로그인되어 있는지 확인한다. 가능하면 방금 push한 커밋의 `Build and Release` 워크플로 실행을 찾아 끝날 때까지 기다린다. 예: `gh run list --workflow release.yml --branch main --limit 5`, `gh run watch <실행ID> --exit-status`.
 - 실행이 실패하면 `gh run view <실행ID> --log-failed`로 실패 원인을 확인한다. 원인을 고칠 수 있으면 고치고 로컬 검증 → 새 커밋 → push → Actions 확인을 반복한다. 실패한 실행이나 Release를 삭제하지 않는다.
 - 권한·저장소 설정처럼 네가 고칠 수 없는 문제면 지금까지의 원인과 사용자가 GitHub 웹에서 해야 할 일을 쉬운 말로 알리고 멈춘다.
-- `gh`를 쓸 수 없으면 push한 커밋 SHA와 함께 Actions 페이지(https://github.com/kwj6222-spec/amo/actions/workflows/release.yml)에서 성공 여부를 확인하라고 안내한다. 이 경우 Actions 성공과 Release를 확인하지 못했으므로 "배포 완료"라고 단정하지 말고 "빌드는 진행 중이며 확인이 필요함"이라고 보고한다.
+- `gh`를 쓸 수 없으면 GitHub REST API로 같은 정보를 조회해 확인해도 된다. 이 저장소는 공개 저장소라 읽기는 인증 없이 가능하다. 예: 실행 목록 `https://api.github.com/repos/kwj6222-spec/amo/actions/workflows/release.yml/runs?branch=main&per_page=5`, 실행 상세 `https://api.github.com/repos/kwj6222-spec/amo/actions/runs/<실행ID>`, 단계별 결과 `https://api.github.com/repos/kwj6222-spec/amo/actions/runs/<실행ID>/jobs`, 최신 Release `https://api.github.com/repos/kwj6222-spec/amo/releases/latest`.
+- `gh`와 GitHub API를 모두 쓸 수 없을 때만 push한 커밋 SHA와 함께 Actions 페이지(https://github.com/kwj6222-spec/amo/actions/workflows/release.yml)에서 성공 여부를 확인하라고 안내한다. 이 경우 Actions 성공과 Release를 확인하지 못했으므로 "배포 완료"라고 단정하지 말고 "빌드는 진행 중이며 확인이 필요함"이라고 보고한다.
 
 7. Release 확인
 - Actions가 성공하면 생성된 Release와 업데이트된 Release 파일을 확인한다. 버전은 `v1.0.<워크플로 실행 번호>` 형식이다.
-- `gh release view <태그> --json tagName,url,isDraft,isLatest,assets,targetCommitish,publishedAt` 등으로 아래를 모두 확인한다.
+- `gh release view <태그> --json tagName,url,isDraft,isLatest,assets,targetCommitish,publishedAt` 등으로 아래를 모두 확인한다. `gh`가 없으면 `https://api.github.com/repos/kwj6222-spec/amo/releases/latest`와 `https://api.github.com/repos/kwj6222-spec/amo/releases/tags/<태그>`의 `tag_name`, `draft`, `target_commitish`, `assets`를 확인한다.
   - Release가 초안(draft)이 아니고 공개 상태인가?
   - 새 Release가 최신 Release(`isLatest: true`)로 표시되는가?
   - 이번에 `main`에 병합·push한 커밋에서 만들어졌는가?
