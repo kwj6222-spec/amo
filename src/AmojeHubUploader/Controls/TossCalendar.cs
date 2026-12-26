@@ -180,8 +180,15 @@ public sealed class TossCalendar : Control
                     using var db = new SolidBrush(dotColor);
                     g.FillEllipse(db, rect.X + 9f, y + 5.5f, 5f, 5f);
                     string text = label;
-                    if (k == rows - 1 && items.Count > rows) text += $" +{items.Count - rows}";
-                    var tr = new Rectangle((int)(rect.X + 18f), (int)y - 1, (int)(rect.Width - 23f), 15);
+                    int textW = (int)(rect.Width - 23f);
+                    if (k == rows - 1 && items.Count > rows)
+                    {
+                        // "+N"을 붙이면 라벨이 잘리는 경우엔 라벨만 온전히 보여준다.
+                        string withMore = label + $" +{items.Count - rows}";
+                        int need = TextRenderer.MeasureText(g, withMore, Theme.Micro, Size.Empty, TextFormatFlags.NoPadding).Width;
+                        if (need <= textW) text = withMore;
+                    }
+                    var tr = new Rectangle((int)(rect.X + 18f), (int)y - 1, textW, 15);
                     TextRenderer.DrawText(g, text, Theme.Micro, tr, textColor,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
                 }

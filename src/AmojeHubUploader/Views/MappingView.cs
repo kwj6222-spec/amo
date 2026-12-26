@@ -31,7 +31,7 @@ public sealed class MappingView : SecondaryViewBase
         _grid.AddTextColumn("거래처코드", "거래처코드", 112, readOnly: false);
         _grid.AddTextColumn("매출처명", "매출처명(허브메카)", 500, readOnly: false);
         _grid.AddTextColumn("상태", "상태", 88, center: true);
-        _grid.AddTextColumn("참고", "참고(아모제 사업장)", 300, foreground: Theme.TextMuted);
+        _grid.AddTextColumn("참고", "참고(아모제 사업장)", 360, foreground: Theme.TextMuted);
         _grid.CellValueChanged += GridOnCellValueChanged;
         _grid.EditingControlShowing += (_, e) =>
         {

@@ -1,6 +1,8 @@
 # 매 수정 후 자동 배포 프롬프트
 
-프로그램을 수정할 때마다 **커밋 → `main` push → GitHub Actions 자동 빌드 → GitHub Release 배포 확인**까지 한 번에 진행하기 위한 프롬프트입니다.
+프로그램을 수정할 때마다 **커밋 → (작업 브랜치가 있으면 `main`에 병합) → `main` push → GitHub Actions 자동 빌드 → GitHub Release 파일 업데이트 확인**까지 한 번에 진행하기 위한 프롬프트입니다.
+
+> 이 저장소의 실제 배포 브랜치는 `main`입니다. `master` 브랜치는 따로 없습니다. 아래 프롬프트는 사용자가 "master 브랜치"라고 말해도 실제 배포 브랜치인 `main`으로 병합·push하도록 되어 있습니다.
 
 ## 사람이 사용하는 방법
 
@@ -20,7 +22,7 @@
 
 [저장소와 배포 방식]
 - 저장소 루트: `AmojeHubUploader.sln`과 `.git`이 있는 현재 작업 폴더. 다른 곳에 있으면 그곳으로 이동한다.
-- 원격 저장소: `origin`, 배포 브랜치: `main`.
+- 원격 저장소: `origin`, 실제 배포 브랜치: `main` (이 저장소에는 `master` 브랜치가 없다. 사용자가 "master 브랜치"라고 말해도 실제 배포는 `main`을 기준으로 한다.)
 - 배포 워크플로: `.github/workflows/release.yml` (이름: `Build and Release`).
 - 동작: `main`에 push하면 GitHub Actions가 .NET 8로 GUI(`AmojeHubUploader.exe`)와 CLI(`amo-convert.exe`)를 Windows x64 self-contained 단일 실행 파일로 빌드하고 GitHub Release(`v1.0.<Actions 실행 번호>`)에 자동 업로드한다.
 - Release 자산: `AmojeHubUploader.exe`, `amo-convert.exe`, `README.md`, `SHA256SUMS.txt`.
@@ -31,7 +33,7 @@
 
 1. 저장소 상태 확인
 - `git rev-parse --show-toplevel`, `git status --short --branch`, `git branch --show-current`, `git remote -v`, `git log --oneline -5`로 현재 상태를 확인한다.
-- 현재 브랜치가 `main`인지 확인한다. `main`이 아니면 작업 내용을 잃지 않게 안전하게 `main`으로 옮긴 뒤 진행하고, 그 사실을 보고에 적는다.
+- 현재 브랜치를 확인한다. `main`이면 그대로 진행하고, 다른 작업 브랜치(예: `feature/...`)이면 그 브랜치에서 변경을 커밋한 뒤 아래 5단계에서 `main`으로 병합한다. 어느 경우든 작업 내용을 잃지 않는다.
 - 이번 요청과 무관한 기존 변경이 있으면 임의로 되돌리거나 함께 커밋하지 말고 그대로 둔 채 보고에 적는다.
 
 2. 변경 검토와 안전 점검
@@ -51,9 +53,16 @@
 - 이미 push한 커밋을 amend하거나 force-push하지 않는다. 추가 수정은 새 커밋으로 한다.
 - 커밋할 변경이 없으면 빈 커밋을 만들지 말고, 변경이 없다고 보고한 뒤 재배포가 필요한지 사용자에게 묻는다.
 
-5. main에 push
-- `git push origin main`을 실행한다.
-- push가 거부되면 force-push하지 말고 `git fetch origin` 후 `git pull --rebase origin main`으로 원격 변경을 합친 뒤 다시 push한다. 충돌이 나면 임의로 덮어쓰지 말고 충돌 파일과 내용을 쉬운 말로 보고한다.
+5. 브랜치 병합과 main push
+- 현재 브랜치가 `main`이면 `git push origin main`을 실행한다.
+- 현재 브랜치가 `main`이 아닌 작업 브랜치이면 아래 순서로 `main`에 병합한 뒤 push한다.
+  1. 현재 작업 브랜치를 `git push -u origin <작업브랜치>`로 먼저 원격에 백업한다.
+  2. `git fetch origin` 후 `git switch main`, `git pull --ff-only origin main`으로 최신 `main`을 맞춘다.
+  3. `git merge --no-edit <작업브랜치>`로 작업 브랜치를 `main`에 병합한다. 병합한 뒤 작업 브랜치는 지우지 말고 그대로 둔다.
+  4. `git push origin main`을 실행한다.
+- 병합 충돌이 나면 임의로 덮어쓰거나 `--force`로 해결하지 말고, 충돌 파일과 양쪽 내용을 확인해 이번 수정 의도가 모두 살아나게 해결한다. 판단이 어려우면 충돌 파일과 내용을 쉬운 말로 보고한다.
+- `master`라는 이름의 브랜치가 보이더라도 배포 워크플로가 실행되는 브랜치는 `main`이다. `master`로 따로 push하지 말고 `main`에만 병합·push한다.
+- push가 거부되면 force-push하지 말고 `git fetch origin` 후 `git pull --rebase origin main`으로 원격 변경을 합친 뒤 다시 push한다.
 
 6. GitHub Actions 결과 확인
 - `gh` CLI가 설치되어 있고 로그인되어 있는지 확인한다. 가능하면 방금 push한 커밋의 `Build and Release` 워크플로 실행을 찾아 끝날 때까지 기다린다. 예: `gh run list --workflow release.yml --branch main --limit 5`, `gh run watch <실행ID> --exit-status`.
@@ -62,21 +71,23 @@
 - `gh`를 쓸 수 없으면 push한 커밋 SHA와 함께 Actions 페이지(https://github.com/kwj6222-spec/amo/actions/workflows/release.yml)에서 성공 여부를 확인하라고 안내한다. 이 경우 Actions 성공과 Release를 확인하지 못했으므로 "배포 완료"라고 단정하지 말고 "빌드는 진행 중이며 확인이 필요함"이라고 보고한다.
 
 7. Release 확인
-- Actions가 성공하면 생성된 Release를 확인한다. 버전은 `v1.0.<워크플로 실행 번호>` 형식이다.
+- Actions가 성공하면 생성된 Release와 업데이트된 Release 파일을 확인한다. 버전은 `v1.0.<워크플로 실행 번호>` 형식이다.
 - `gh release view <태그> --json tagName,url,isDraft,isLatest,assets,targetCommitish,publishedAt` 등으로 아래를 모두 확인한다.
   - Release가 초안(draft)이 아니고 공개 상태인가?
-  - 이번 push 커밋에서 만들어졌는가?
-  - 자산 `AmojeHubUploader.exe`, `amo-convert.exe`, `README.md`, `SHA256SUMS.txt` 4개가 모두 있고 크기가 0이 아닌가?
+  - 새 Release가 최신 Release(`isLatest: true`)로 표시되는가?
+  - 이번에 `main`에 병합·push한 커밋에서 만들어졌는가?
+  - Release 파일(자산) `AmojeHubUploader.exe`, `amo-convert.exe`, `README.md`, `SHA256SUMS.txt` 4개가 모두 업로드되어 있고 크기가 0이 아닌가?
 - 하나라도 빠지거나 다르면 성공이라고 보고하지 말고, 무엇이 잘못됐는지와 다음 조치를 보고한다.
 
 8. 최종 보고
 - 모든 확인이 끝났을 때만 아래 형식으로 쉽고 짧게 보고한다.
-  - 한 줄 요약: "수정한 내용을 main에 올렸고, 새 버전 v1.0.N이 Releases에 배포되었습니다."
+  - 한 줄 요약: "수정한 내용을 main에 병합해 올렸고, 새 버전 v1.0.N이 Releases에 배포되어 Release 파일이 업데이트되었습니다."
   - 바뀐 내용: 사용자 관점의 변경 요약
+  - 브랜치: 작업 브랜치에서 작업한 경우 병합한 브랜치 이름과 `main` 병합 사실
   - 커밋: 짧은 SHA와 커밋 메시지
   - GitHub Actions: 성공, 실행 링크
-  - Release: 버전, 링크
-  - 확인된 자산: `AmojeHubUploader.exe`, `amo-convert.exe`, `README.md`, `SHA256SUMS.txt`
+  - Release: 버전, 링크, 최신 Release 여부
+  - 확인된 Release 파일: `AmojeHubUploader.exe`, `amo-convert.exe`, `README.md`, `SHA256SUMS.txt`
   - 다운로드 안내: Release 페이지에서 `AmojeHubUploader.exe`를 내려받아 실행하면 되고 .NET 설치는 필요 없다는 한 줄
   - 로컬 빌드: 실행했음 / SDK가 없어 건너뜀
 - 실패하거나 확인하지 못한 부분이 있으면 숨기지 말고, 지금 상태와 사용자가 GitHub 웹에서 확인할 링크를 알려준다.
@@ -92,8 +103,9 @@
 
 - [ ] 바뀐 내용 요약
 - [ ] 커밋 SHA와 커밋 메시지
+- [ ] (작업 브랜치에서 수정했다면) `main`에 병합 완료
 - [ ] `main` push 완료
 - [ ] GitHub Actions `Build and Release` 성공 + 실행 링크
-- [ ] Release 버전(`v1.0.N`)과 링크
-- [ ] 자산 4개 확인: `AmojeHubUploader.exe`, `amo-convert.exe`, `README.md`, `SHA256SUMS.txt`
+- [ ] Release 버전(`v1.0.N`), 링크, 최신 Release 여부 확인
+- [ ] Release 파일 4개 확인: `AmojeHubUploader.exe`, `amo-convert.exe`, `README.md`, `SHA256SUMS.txt`
 - [ ] 실패·미확인 사항이 있으면 그대로 보고

@@ -59,8 +59,26 @@ public sealed class TossDialogHost : Panel
         {
             if (host.ClientSize.Width > 0 && host.ClientSize.Height > 0)
             {
+                // Form.DrawToBitmap은 비클라이언트(타이틀 바)까지 그려 중복되므로,
+                // 클라이언트 영역의 자식 컨트롤만 아래→위 순서로 합성해 배경을 만든다.
                 using var bmp = new Bitmap(host.ClientSize.Width, host.ClientSize.Height);
-                host.DrawToBitmap(bmp, new Rectangle(0, 0, bmp.Width, bmp.Height));
+                using (var bg = Graphics.FromImage(bmp)) bg.Clear(Theme.Canvas);
+                // 배경 캡처에는 포커스 링이 찍히지 않게 잠시 숨긴다.
+                bool kbFocus = Theme.KeyboardFocusVisible;
+                Theme.KeyboardFocusVisible = false;
+                try
+                {
+                    for (int i = host.Controls.Count - 1; i >= 0; i--)
+                    {
+                        var child = host.Controls[i];
+                        if (!child.Visible || child.Width <= 0 || child.Height <= 0) continue;
+                        using var cb = new Bitmap(child.Width, child.Height);
+                        child.DrawToBitmap(cb, new Rectangle(0, 0, child.Width, child.Height));
+                        using var cg = Graphics.FromImage(bmp);
+                        cg.DrawImage(cb, child.Left, child.Top);
+                    }
+                }
+                finally { Theme.KeyboardFocusVisible = kbFocus; }
                 _backdrop = Darken(bmp);
             }
         }
@@ -139,7 +157,9 @@ public sealed class TossDialogHost : Panel
         }
         if (key == Keys.Enter)
         {
-            CloseWithButton(_defaultButton);
+            // Tab 등으로 포커스가 옮겨간 버튼이 있으면 그 버튼을 실행하고, 없으면 기본 버튼을 실행한다.
+            var focused = _buttons.FirstOrDefault(b => b.Focused || b.ContainsFocus);
+            CloseWithButton(focused ?? _defaultButton);
             return true;
         }
         if (key == Keys.Tab)

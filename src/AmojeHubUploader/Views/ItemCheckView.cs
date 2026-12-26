@@ -16,15 +16,15 @@ public sealed class ItemCheckView : SecondaryViewBase
     public ItemCheckView() : base("품목리스트 대조")
     {
         _grid = new TossGrid { CellPaddingX = 8 };
-        _grid.AddTextColumn("상태", "상태", 86, center: true);
-        _grid.AddTextColumn("공급처품목코드", "공급처품목코드", 100);
-        _grid.AddTextColumn("아모제 품목명", "아모제 품목명", 248);
-        _grid.AddTextColumn("건수", "건수", 46, right: true);
-        _grid.AddTextColumn("수량", "수량", 56, right: true);
-        _grid.AddTextColumn("허브메카 품목코드", "허브메카 품목코드", 104);
-        _grid.AddTextColumn("허브메카 품목명", "허브메카 품목명", 252);
-        _grid.AddTextColumn("유사도", "유사도", 52, right: true);
-        _grid.AddTextColumn("허브메카 매출처(예)", "허브메카 매출처(예)", 148, foreground: Theme.TextMuted);
+        _grid.AddTextColumn("상태", "상태", 102, center: true);
+        _grid.AddTextColumn("공급처품목코드", "공급처품목코드", 116);
+        _grid.AddTextColumn("아모제 품목명", "아모제 품목명", 202);
+        _grid.AddTextColumn("건수", "건수", 52, right: true);
+        _grid.AddTextColumn("수량", "수량", 60, right: true);
+        _grid.AddTextColumn("허브메카 품목코드", "허브메카 품목코드", 134);
+        _grid.AddTextColumn("허브메카 품목명", "허브메카 품목명", 200);
+        _grid.AddTextColumn("유사도", "유사도", 64, right: true);
+        _grid.AddTextColumn("허브메카 매출처(예)", "허브메카 매출처(예)", 144, foreground: Theme.TextMuted);
 
         _lblCaption = new Label
         {
@@ -85,6 +85,7 @@ public sealed class ItemCheckView : SecondaryViewBase
         }
         _grid.ResumeLayout();
         _grid.ClearSelection();
+        _grid.CurrentCell = null;
         PerformLayout();
     }
 

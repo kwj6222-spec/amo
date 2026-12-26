@@ -11,14 +11,14 @@ public sealed class IssuesView : SecondaryViewBase
 
     public IssuesView() : base("검토가 필요한 항목")
     {
-        _grid = new TossGrid();
-        _grid.AddTextColumn("유형", "유형", 116);
-        _grid.AddTextColumn("LT", "LT", 48, center: true);
-        _grid.AddTextColumn("입고일", "입고일", 60, center: true);
+        _grid = new TossGrid { CellPaddingX = 6 };
+        _grid.AddTextColumn("유형", "유형", 130);
+        _grid.AddTextColumn("LT", "LT", 46, center: true);
+        _grid.AddTextColumn("입고일", "입고일", 60);
         _grid.AddTextColumn("거래처코드", "거래처코드", 86);
-        _grid.AddTextColumn("거래처명", "거래처명(원본)", 140);
-        _grid.AddTextColumn("품목명", "품목명", 210);
-        _grid.AddTextColumn("사유", "사유", 440);
+        _grid.AddTextColumn("거래처명", "거래처명(원본)", 110);
+        _grid.AddTextColumn("품목명", "품목명", 164);
+        _grid.AddTextColumn("사유", "사유", 476);
 
         _lblEmpty = new Label
         {
@@ -42,6 +42,7 @@ public sealed class IssuesView : SecondaryViewBase
         }
         _grid.ResumeLayout();
         _grid.ClearSelection();
+        _grid.CurrentCell = null;
 
         bool empty = issues.Count == 0;
         _grid.Visible = !empty;

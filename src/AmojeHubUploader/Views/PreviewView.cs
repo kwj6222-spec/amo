@@ -37,21 +37,21 @@ public sealed class PreviewView : SecondaryViewBase
             AutoSize = false, BackColor = Theme.Canvas, Font = Theme.BodySmall, ForeColor = Theme.TextSecondary,
             TextAlign = ContentAlignment.MiddleRight, AutoEllipsis = true, UseMnemonic = false,
         };
-        _grid = new TossGrid { CellPaddingX = 8 };
-        _grid.AddTextColumn("LT", "LT", 42, center: true);
-        _grid.AddTextColumn("입고일", "입고일", 56, center: true);
-        _grid.AddTextColumn("매출처코드", "매출처코드", 80);
-        _grid.AddTextColumn("매출처명", "매출처명", 126);
+        _grid = new TossGrid { CellPaddingX = 6 };
+        _grid.AddTextColumn("LT", "LT", 44, center: true);
+        _grid.AddTextColumn("입고일", "입고일", 60, center: true);
+        _grid.AddTextColumn("매출처코드", "매출처코드", 86);
+        _grid.AddTextColumn("매출처명", "매출처명", 104);
         _grid.AddTextColumn("품목코드", "품목코드", 74);
-        _grid.AddTextColumn("품목명", "품목명", 176);
-        _grid.AddTextColumn("수량", "수량", 44, right: true);
-        _grid.AddTextColumn("규격", "규격", 80);
-        _grid.AddTextColumn("과세여부", "과세여부", 66, center: true);
-        _grid.AddTextColumn("단위", "단위", 42, center: true);
-        _grid.AddTextColumn("단가", "단가", 56, right: true);
-        _grid.AddTextColumn("비고", "비고", 52);
-        _grid.AddTextColumn("원본 거래처명", "원본 거래처명", 95, foreground: Theme.TextMuted);
-        _grid.AddTextColumn("상태", "상태", 110);
+        _grid.AddTextColumn("품목명", "품목명", 147);
+        _grid.AddTextColumn("수량", "수량", 58, right: true);
+        _grid.AddTextColumn("규격", "규격", 72);
+        _grid.AddTextColumn("과세여부", "과세여부", 74, center: true);
+        _grid.AddTextColumn("단위", "단위", 48, center: true);
+        _grid.AddTextColumn("단가", "단가", 66, right: true);
+        _grid.AddTextColumn("비고", "비고", 48);
+        _grid.AddTextColumn("원본 거래처명", "원본 거래처명", 105, foreground: Theme.TextMuted);
+        _grid.AddTextColumn("상태", "상태", 90);
         Body.Controls.AddRange(new Control[] { _seg, _lblSummary, _grid });
     }
 
@@ -82,8 +82,8 @@ public sealed class PreviewView : SecondaryViewBase
                         Price = DisplayFormat.Number(r.UnitPrice),
                         Note = r.Note,
                         SourceCustomer = r.SourceCustomerName,
-                        BadgeText = r.CustomerStatus == CustomerMapStatus.Unmapped ? "미등록 거래처" : null,
-                        BadgeKind = TossBadgeKind.Warning,
+                        BadgeText = r.CustomerStatus == CustomerMapStatus.Unmapped ? "미등록" : "정상",
+                        BadgeKind = r.CustomerStatus == CustomerMapStatus.Unmapped ? TossBadgeKind.Warning : TossBadgeKind.Success,
                     });
                 }
             }
@@ -119,6 +119,7 @@ public sealed class PreviewView : SecondaryViewBase
         }
         _grid.ResumeLayout();
         _grid.ClearSelection();
+        _grid.CurrentCell = null;
     }
 
     protected override void OnLayout(LayoutEventArgs e)

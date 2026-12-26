@@ -227,6 +227,7 @@ public sealed class MainForm : Form
         _itemView.PickItemListRequested += BrowseItems;
 
         Resize += (_, _) => CloseDatePopup();
+        Move += (_, _) => CloseDatePopup();
     }
 
     // ============================================================ step / secondary navigation
@@ -337,32 +338,33 @@ public sealed class MainForm : Form
 
     private void OpenPreviewView()
     {
-        RefreshPreviewView();
+        // 화면에 붙인 뒤에 채워야 그리드가 첫 행을 자동 선택한 채로 남지 않는다.
         OpenSecondary(_previewView);
+        RefreshPreviewView();
     }
 
     private void OpenIssuesView()
     {
-        RefreshIssuesView();
         OpenSecondary(_issuesView);
+        RefreshIssuesView();
     }
 
     private void OpenMappingView()
     {
-        _mappingView.Reload(_mapping);
         OpenSecondary(_mappingView);
+        _mappingView.Reload(_mapping);
     }
 
     private void OpenItemCheckView()
     {
-        RefreshItemCheckView();
         OpenSecondary(_itemView);
+        RefreshItemCheckView();
     }
 
     private void OpenLogView()
     {
-        RefreshLogView();
         OpenSecondary(_logView);
+        RefreshLogView();
     }
 
     // ============================================================ refresh
