@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>AmojeHubUploader</RootNamespace>
+    <AssemblyName>AmojeHubUploader</AssemblyName>
+    <ApplicationHighDpiMode>DpiUnaware</ApplicationHighDpiMode>
+    <Version>1.0.0</Version>
+    <Product>아모제 주문 → 허브메카 업로드 변환기</Product>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AmojeHubUploader.Core\AmojeHubUploader.Core.csproj" />
+  </ItemGroup>
+</Project>

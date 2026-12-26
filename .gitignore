@@ -1,0 +1,19 @@
+# build outputs
+bin/
+obj/
+.vs/
+*.user
+*.suo
+dist/
+release/
+
+# Excel lock files
+~$*
+
+# local sample / business data (not needed to build or release)
+*.xlsx
+output/
+요구사항.txt
+
+# temp
+*.tmp
