@@ -31,6 +31,14 @@ public sealed class MainForm : Form
     private int _step;
     private bool _exporting;
 
+    // ---- 식자재 매입 업로드 state ----
+    private PurchaseUploadConfig _purchaseConfig = null!;
+    private ExcelTable? _purchaseSource;
+    private ExcelTable? _purchaseDealers;
+    private PurchaseUploadResult? _purchaseResult;
+    private bool _purchaseExporting;
+    private bool _purchaseConfigOpen;
+
     // ---- shell ----
     private TableLayoutPanel _root = null!;
     private AppHeader _header = null!;
@@ -47,6 +55,8 @@ public sealed class MainForm : Form
     private MappingView _mappingView = null!;
     private ItemCheckView _itemView = null!;
     private LogView _logView = null!;
+    private PurchaseUploadView _purchaseView = null!;
+    private PurchaseConfigView _purchaseConfigView = null!;
 
     private Control? _currentView;
     private SecondaryViewBase? _secondaryView;
@@ -58,6 +68,7 @@ public sealed class MainForm : Form
     private string OutputFolder => (_settings.OutputFolder ?? "").Trim();
     private string PrefixText => _settings.Prefix ?? "";
     private bool UseXlsx => _settings.UseXlsx;
+    private string PurchaseOutputFolder => (_settings.PurchaseOutputFolder ?? "").Trim();
 
     public MainForm()
     {
@@ -71,6 +82,8 @@ public sealed class MainForm : Form
         catch { /* 매핑 파일이 손상되면 기본값 사용 */ }
         foreach (var s in _settings.EarlyClosingDates)
             if (DateTime.TryParse(s, out var d)) _earlyClosingDates.Add(d.Date);
+
+        _purchaseConfig = PurchaseUploadConfigStore.Load(AppSettingsStore.PurchaseConfigPath);
 
         AutoScaleMode = AutoScaleMode.None;
         Text = "아모제 주문 변환";
@@ -168,6 +181,8 @@ public sealed class MainForm : Form
         _mappingView = new MappingView();
         _itemView = new ItemCheckView();
         _logView = new LogView();
+        _purchaseView = new PurchaseUploadView();
+        _purchaseConfigView = new PurchaseConfigView();
     }
 
     private void WireEvents()
@@ -175,6 +190,7 @@ public sealed class MainForm : Form
         _header.MappingRequested += OpenMappingView;
         _header.ItemsRequested += OpenItemCheckView;
         _header.LogRequested += OpenLogView;
+        _header.PurchaseRequested += OpenPurchaseView;
         _stepper.StepClicked += step => { if (CanGoToStep(step)) GoToStep(step); };
         _bottomBar.LeftClicked += () => { if (_step > 0) GoToStep(_step - 1, animate: false); };
         _bottomBar.ExtraClicked += OpenIssuesView;
@@ -218,6 +234,15 @@ public sealed class MainForm : Form
         _mappingView.BackRequested += CloseSecondary;
         _itemView.BackRequested += CloseSecondary;
         _logView.BackRequested += CloseSecondary;
+        _purchaseView.BackRequested += CloseSecondary;
+        _purchaseView.PickSourceRequested += BrowsePurchaseSource;
+        _purchaseView.PickDealerRequested += BrowseDealerFile;
+        _purchaseView.EditVendorsRequested += OpenPurchaseConfigView;
+        _purchaseView.FolderChangeRequested += BrowsePurchaseOutputFolder;
+        _purchaseView.BuildRequested += DoPurchaseExport;
+        _purchaseView.VendorToggled += OnPurchaseVendorToggled;
+        _purchaseConfigView.SaveRequested += OnPurchaseConfigSaved;
+        _purchaseConfigView.BackRequested += OnPurchaseConfigBack;
 
         _mappingView.MappingEdited += OnMappingEdited;
         _mappingView.DeleteRequested += OnMappingDeleteRequested;
@@ -271,6 +296,7 @@ public sealed class MainForm : Form
     {
         if (_activeDialog != null) return;
         CloseDatePopup();
+        _purchaseConfigOpen = false;
         _secondaryView = view;
         _stepper.Visible = false;
         _bottomBar.Visible = false;
@@ -284,6 +310,7 @@ public sealed class MainForm : Form
     {
         if (_secondaryView == null) return;
         _secondaryView = null;
+        _purchaseConfigOpen = false;
         _stepper.Visible = true;
         _bottomBar.Visible = true;
         _root.RowStyles[1].Height = 44;
@@ -1073,11 +1100,290 @@ public sealed class MainForm : Form
         });
     }
 
+    // ============================================================ 식자재 매입 업로드 (CJ프레시웨이 · 동원홈푸드 등)
+    private void OpenPurchaseView()
+    {
+        if (_purchaseExporting) { OpenSecondary(_purchaseView); RefreshPurchaseView(); return; }
+        if (_purchaseSource == null && !string.IsNullOrWhiteSpace(_settings.PurchaseSourcePath) && File.Exists(_settings.PurchaseSourcePath))
+            TryLoadPurchaseSource(_settings.PurchaseSourcePath!, userInitiated: false);
+        if (_purchaseDealers == null && !string.IsNullOrWhiteSpace(_settings.DealerCodePath) && File.Exists(_settings.DealerCodePath))
+            TryLoadDealerFile(_settings.DealerCodePath!, userInitiated: false);
+        OpenSecondary(_purchaseView);
+        EvaluatePurchase();
+        RefreshPurchaseView();
+        FocusPurchaseScrollSoon();
+    }
+
+    private void FocusPurchaseScrollSoon()
+    {
+        BeginInvoke(new Action(() =>
+        {
+            if (ReferenceEquals(_currentView, _purchaseView)) _purchaseView.FocusScroll();
+        }));
+    }
+
+    private void EvaluatePurchase()
+    {
+        _purchaseResult = PurchaseUploadService.Evaluate(_purchaseConfig, _purchaseSource, _purchaseDealers, DateTime.Today);
+    }
+
+    private void RefreshPurchaseView()
+    {
+        if (!ReferenceEquals(_currentView, _purchaseView)) return;
+        var srcSummary = _purchaseSource != null ? PurchaseUploadService.SummarizeSource(_purchaseSource) : null;
+        var dlSummary = _purchaseDealers != null ? PurchaseUploadService.SummarizeDealers(_purchaseDealers) : null;
+        _purchaseView.Render(_purchaseResult, _purchaseConfig, _purchaseSource != null, _purchaseDealers != null,
+            srcSummary, dlSummary,
+            _purchaseSource?.FilePath ?? "", _purchaseDealers?.FilePath ?? "",
+            PurchaseOutputFolder, _purchaseExporting);
+    }
+
+    private void OpenPurchaseConfigView()
+    {
+        if (_purchaseExporting || _activeDialog != null) return;
+        OpenSecondary(_purchaseConfigView);
+        _purchaseConfigOpen = true;
+        _purchaseConfigView.LoadConfig(_purchaseConfig,
+            _purchaseSource?.Columns ?? (IReadOnlyList<string>)Array.Empty<string>(),
+            _purchaseDealers?.Columns ?? (IReadOnlyList<string>)Array.Empty<string>());
+    }
+
+    private void OnPurchaseConfigBack()
+    {
+        if (!_purchaseConfigOpen)
+        {
+            CloseSecondary();
+            return;
+        }
+        _purchaseConfigOpen = false;
+        OpenSecondary(_purchaseView);
+        EvaluatePurchase();
+        RefreshPurchaseView();
+        FocusPurchaseScrollSoon();
+        Log("매입 업로드 설정 편집을 저장하지 않고 돌아왔어요");
+    }
+
+    private void OnPurchaseConfigSaved(PurchaseUploadConfig config)
+    {
+        _purchaseConfig = config.Clone();
+        _purchaseConfig.Normalize();
+        SavePurchaseConfigQuiet();
+        _purchaseConfigOpen = false;
+        EvaluatePurchase();
+        OpenSecondary(_purchaseView);
+        RefreshPurchaseView();
+        FocusPurchaseScrollSoon();
+        Log("매입 업로드 매입처·컬럼 설정을 저장했어요");
+        TossToast.Show(this, "매입 업로드 설정을 저장했어요");
+    }
+
+    private void OnPurchaseVendorToggled(string vendorId, bool enabled)
+    {
+        if (_purchaseExporting) return;
+        var vendor = _purchaseConfig.Vendors.FirstOrDefault(v => string.Equals(v.Id, vendorId, StringComparison.OrdinalIgnoreCase));
+        if (vendor == null) return;
+        vendor.Enabled = enabled;
+        SavePurchaseConfigQuiet();
+        EvaluatePurchase();
+        RefreshPurchaseView();
+        Log($"매입처 {(enabled ? "사용" : "미사용")}: {vendor.Name}");
+    }
+
+    private void SavePurchaseConfigQuiet()
+    {
+        try { PurchaseUploadConfigStore.Save(AppSettingsStore.PurchaseConfigPath, _purchaseConfig); }
+        catch (Exception ex) { Log("매입 업로드 설정을 저장하지 못했어요: " + ex.Message); }
+    }
+
+    private static string InitialDirFor(string? filePath, string? fallbackDir)
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath))
+                return Path.GetDirectoryName(Path.GetFullPath(filePath)) ?? "";
+        }
+        catch { }
+        if (!string.IsNullOrWhiteSpace(fallbackDir) && Directory.Exists(fallbackDir)) return fallbackDir!;
+        return Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+    }
+
+    private void BrowsePurchaseSource()
+    {
+        if (_purchaseExporting || _activeDialog != null) return;
+        using var dlg = new OpenFileDialog
+        {
+            Title = "매입 품목리스트 고르기",
+            Filter = "Excel 통합 문서 (*.xlsx;*.xls)|*.xlsx;*.xls|모든 파일 (*.*)|*.*",
+            InitialDirectory = InitialDirFor(_settings.PurchaseSourcePath, _settings.LastInputDir),
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        TryLoadPurchaseSource(dlg.FileName, userInitiated: true);
+    }
+
+    private void TryLoadPurchaseSource(string path, bool userInitiated)
+    {
+        try
+        {
+            var table = ExcelTableReader.Read(path, PurchaseUploadService.SourceRequiredHeaders, "품목리스트");
+            string full = table.FilePath;
+            string prevAuto = "";
+            if (_purchaseSource != null)
+            {
+                string? prevDir = Path.GetDirectoryName(_purchaseSource.FilePath);
+                if (!string.IsNullOrEmpty(prevDir)) prevAuto = Path.Combine(prevDir, "output");
+            }
+            bool userCustomOut = !string.IsNullOrWhiteSpace(_settings.PurchaseOutputFolder)
+                                 && !string.Equals(Path.GetFullPath(_settings.PurchaseOutputFolder!), prevAuto, StringComparison.OrdinalIgnoreCase);
+            _purchaseSource = table;
+            _settings.PurchaseSourcePath = full;
+            if (!userCustomOut)
+            {
+                string? dir = Path.GetDirectoryName(full);
+                _settings.PurchaseOutputFolder = string.IsNullOrEmpty(dir) ? "" : Path.Combine(dir, "output");
+            }
+            SaveSettingsQuiet();
+            Log($"매입 품목리스트를 불러왔어요: {Path.GetFileName(full)} ({table.Rows.Count}행)");
+            EvaluatePurchase();
+            RefreshPurchaseView();
+        }
+        catch (Exception ex)
+        {
+            Log("매입 품목리스트를 읽지 못했어요: " + ex.Message);
+            if (userInitiated) ShowInfoDialog("품목리스트를 읽지 못했어요", ex.Message);
+        }
+    }
+
+    private void BrowseDealerFile()
+    {
+        if (_purchaseExporting || _activeDialog != null) return;
+        using var dlg = new OpenFileDialog
+        {
+            Title = "관리처코드 파일 고르기",
+            Filter = "Excel 통합 문서 (*.xlsx;*.xls)|*.xlsx;*.xls|모든 파일 (*.*)|*.*",
+            InitialDirectory = InitialDirFor(_settings.DealerCodePath, _settings.LastInputDir),
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        TryLoadDealerFile(dlg.FileName, userInitiated: true);
+    }
+
+    private void TryLoadDealerFile(string path, bool userInitiated)
+    {
+        try
+        {
+            var table = ExcelTableReader.Read(path, PurchaseUploadService.DealerRequiredHeaders, "관리처코드");
+            _purchaseDealers = table;
+            _settings.DealerCodePath = table.FilePath;
+            SaveSettingsQuiet();
+            Log($"관리처코드 파일을 불러왔어요: {Path.GetFileName(table.FilePath)} ({table.Rows.Count}행)");
+            EvaluatePurchase();
+            RefreshPurchaseView();
+        }
+        catch (Exception ex)
+        {
+            Log("관리처코드 파일을 읽지 못했어요: " + ex.Message);
+            if (userInitiated) ShowInfoDialog("관리처코드 파일을 읽지 못했어요", ex.Message);
+        }
+    }
+
+    private void BrowsePurchaseOutputFolder()
+    {
+        if (_purchaseExporting || _activeDialog != null) return;
+        using var dlg = new FolderBrowserDialog
+        {
+            Description = "매입 업로드 파일을 저장할 폴더를 고르세요.",
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = true,
+        };
+        string cur = PurchaseOutputFolder;
+        if (Directory.Exists(cur)) dlg.SelectedPath = cur;
+        else if (Directory.Exists(_settings.LastInputDir)) dlg.SelectedPath = _settings.LastInputDir;
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        _settings.PurchaseOutputFolder = dlg.SelectedPath;
+        SaveSettingsQuiet();
+        Log("매입 업로드 출력 폴더를 바꿨어요: " + dlg.SelectedPath);
+        RefreshPurchaseView();
+    }
+
+    private void DoPurchaseExport()
+    {
+        if (_purchaseExporting || _activeDialog != null) return;
+        if (_purchaseSource == null)
+        {
+            ShowInfoDialog("품목리스트 파일이 없어요", "품목리스트 파일을 먼저 골라 주세요.");
+            return;
+        }
+        if (_purchaseResult == null) return;
+        var buildable = _purchaseResult.BuildableVendors.OrderBy(v => v.VendorName, StringComparer.OrdinalIgnoreCase).ToList();
+        if (buildable.Count == 0)
+        {
+            ShowInfoDialog("만들 파일이 없어요", "품목리스트·관리처코드 파일과 매입처 설정을 확인해 주세요.");
+            return;
+        }
+        string dir = PurchaseOutputFolder;
+        if (dir.Length == 0)
+        {
+            ShowInfoDialog("출력 폴더가 없어요", "폴더 변경으로 저장 위치를 먼저 정해 주세요.");
+            return;
+        }
+        var existing = buildable
+            .Select(v => Path.Combine(dir, v.FileName))
+            .Where(File.Exists).Select(Path.GetFileName).Where(n => !string.IsNullOrEmpty(n)).Select(n => n!).ToList();
+        if (existing.Count > 0)
+        {
+            ShowConfirmDialog("같은 이름의 파일이 있어요", "새 파일로 덮어쓸까요?", "덮어쓰기",
+                () => StartPurchaseExport(), danger: false, lines: existing);
+            return;
+        }
+        StartPurchaseExport();
+    }
+
+    private async void StartPurchaseExport()
+    {
+        if (_purchaseExporting || _purchaseResult == null) return;
+        _purchaseExporting = true;
+        RefreshPurchaseView();
+        string dir = PurchaseOutputFolder;
+        var snapshot = _purchaseResult;
+        try
+        {
+            var files = await Task.Run(() => PurchaseUploadService.ExportAll(snapshot, dir));
+            _purchaseExporting = false;
+            foreach (var f in files)
+                Log($"매입 업로드 파일을 만들었어요: {f.FileName} ({f.RowCount}행, {f.VendorName})");
+            RefreshPurchaseView();
+            ShowPurchaseExportSuccess(files, dir);
+        }
+        catch (Exception ex)
+        {
+            _purchaseExporting = false;
+            Log("매입 업로드 파일을 만들지 못했어요: " + ex.Message);
+            RefreshPurchaseView();
+            ShowInfoDialog("파일을 만들지 못했어요", ex.Message + "\n출력 폴더를 확인한 뒤 다시 시도해 주세요.");
+        }
+    }
+
+    private void ShowPurchaseExportSuccess(IReadOnlyList<PurchaseExportFileResult> files, string outputFolder)
+    {
+        var opts = new TossDialogOptions
+        {
+            Title = $"{files.Count}개 파일을 만들었어요",
+            Lines = files.Select(f => $"{f.FileName}  ·  {f.RowCount}행 ({f.VendorName})").ToList(),
+            Footer = "저장 위치  " + outputFolder,
+        };
+        opts.Buttons.Add(new TossDialogButton { Text = "닫기", Variant = TossButtonVariant.Neutral, IsCancel = true });
+        opts.Buttons.Add(new TossDialogButton { Text = "폴더 열기", Variant = TossButtonVariant.Primary, IsDefault = true });
+        ShowDialog(opts, result =>
+        {
+            if (result == "폴더 열기") OpenFolder(outputFolder);
+        });
+    }
+
     // ============================================================ settings / log
     private void SaveSettingsQuiet()
     {
         _settings.OutputFolder = (_settings.OutputFolder ?? "").Trim();
         _settings.Prefix ??= "";
+        _settings.PurchaseOutputFolder = string.IsNullOrWhiteSpace(_settings.PurchaseOutputFolder) ? null : _settings.PurchaseOutputFolder.Trim();
         _settings.EarlyClosingDates = _earlyClosingDates.OrderBy(x => x).Select(x => x.ToString("yyyy-MM-dd")).ToList();
         AppSettingsStore.Save(_settings);
     }

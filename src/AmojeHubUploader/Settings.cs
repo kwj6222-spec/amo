@@ -13,6 +13,12 @@ internal sealed class AppSettings
     public bool UseXlsx { get; set; }
     /// <summary>사용자가 직접 지정한 선마감일 목록 (yyyy-MM-dd).</summary>
     public List<string> EarlyClosingDates { get; set; } = new();
+    /// <summary>식자재 매입 업로드: 마지막 품목리스트 파일 경로.</summary>
+    public string? PurchaseSourcePath { get; set; }
+    /// <summary>식자재 매입 업로드: 마지막 관리처코드 파일 경로.</summary>
+    public string? DealerCodePath { get; set; }
+    /// <summary>식자재 매입 업로드: 출력 폴더.</summary>
+    public string? PurchaseOutputFolder { get; set; }
 }
 
 internal static class AppSettingsStore
@@ -35,6 +41,7 @@ internal static class AppSettingsStore
 
     public static string SettingsPath => Path.Combine(DataDir, "settings.json");
     public static string CustomerMapPath => Path.Combine(DataDir, "customers.json");
+    public static string PurchaseConfigPath => Path.Combine(DataDir, "purchase_upload.json");
 
     public static AppSettings Load()
     {

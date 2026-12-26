@@ -9,10 +9,12 @@ public sealed class AppHeader : Panel
     private readonly TossButton _btnMapping;
     private readonly TossButton _btnItems;
     private readonly TossButton _btnLog;
+    private readonly TossButton _btnPurchase;
 
     public event Action? MappingRequested;
     public event Action? ItemsRequested;
     public event Action? LogRequested;
+    public event Action? PurchaseRequested;
 
     public AppHeader()
     {
@@ -24,14 +26,16 @@ public sealed class AppHeader : Panel
             Text = "아모제 주문 변환", Font = Theme.BodyBold, ForeColor = Theme.TextPrimary, BackColor = Theme.Canvas,
             AutoSize = true, UseMnemonic = false,
         };
+        _btnPurchase = MakeLink("매입 업로드", 100);
         _btnMapping = MakeLink("거래처 매핑", 92);
         _btnItems = MakeLink("품목 대조", 82);
         _btnLog = MakeLink("작업 로그", 82);
+        _btnPurchase.Click += (_, _) => PurchaseRequested?.Invoke();
         _btnMapping.Click += (_, _) => MappingRequested?.Invoke();
         _btnItems.Click += (_, _) => ItemsRequested?.Invoke();
         _btnLog.Click += (_, _) => LogRequested?.Invoke();
 
-        Controls.AddRange(new Control[] { _lblApp, _btnMapping, _btnItems, _btnLog });
+        Controls.AddRange(new Control[] { _lblApp, _btnPurchase, _btnMapping, _btnItems, _btnLog });
         Height = 56;
     }
 
@@ -53,7 +57,7 @@ public sealed class AppHeader : Panel
     protected override void OnLayout(LayoutEventArgs levent)
     {
         base.OnLayout(levent);
-        if (_btnLog is null || _btnMapping is null || _btnItems is null || _lblApp is null) return;
+        if (_btnLog is null || _btnMapping is null || _btnItems is null || _btnPurchase is null || _lblApp is null) return;
         int contentW = Math.Min(Theme.MaxContentWidth, Math.Max(200, Width - Theme.PagePadding * 2));
         int left = (Width - contentW) / 2;
         _lblApp.Location = new Point(left, (Height - _lblApp.Height) / 2);
@@ -63,5 +67,6 @@ public sealed class AppHeader : Panel
         _btnLog.Location = new Point(right - _btnLog.Width, y);
         _btnItems.Location = new Point(_btnLog.Left - 2 - _btnItems.Width, y);
         _btnMapping.Location = new Point(_btnItems.Left - 2 - _btnMapping.Width, y);
+        _btnPurchase.Location = new Point(_btnMapping.Left - 2 - _btnPurchase.Width, y);
     }
 }
