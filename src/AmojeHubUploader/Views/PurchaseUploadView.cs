@@ -7,7 +7,7 @@ namespace AmojeHubUploader.App.Views;
 /// <summary>
 /// 식자재 매입 업로드 파일 만들기 화면.
 /// 품목리스트·관리처코드 파일을 고르고, 사용자가 정의한 매입처(대기업 전산)별 컬럼 규칙으로
-/// 업로드 엑셀 파일을 만들어 준다. (예: CJ프레시웨이, 동원홈푸드)
+/// 업로드 엑셀 파일을 만들어 준다. (예: CJ프레시웨이, 동원홈푸드, 푸디스트, 삼성웰스토리)
 /// </summary>
 public sealed class PurchaseUploadView : SecondaryViewBase
 {
@@ -59,7 +59,7 @@ public sealed class PurchaseUploadView : SecondaryViewBase
 
     public PurchaseUploadView() : base("식자재 매입 업로드")
     {
-        SetSubtitle("CJ프레시웨이 · 동원홈푸드 등 대기업 전산에 올릴 매입 업로드 엑셀 파일을 만듭니다.");
+        SetSubtitle("CJ프레시웨이 · 동원홈푸드 · 푸디스트 · 삼성웰스토리 등 대기업 전산에 올릴 매입 업로드 엑셀 파일을 만듭니다.");
 
         _scroll = new FocusableScrollPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Theme.Canvas };
         _canvas = new Panel { Location = new Point(0, 0), BackColor = Theme.Canvas };
@@ -358,9 +358,10 @@ public sealed class PurchaseUploadView : SecondaryViewBase
         // 요약 / 경고
         string summary = $"{vendor.Name} · 포함 {vr.IncludedCount}행";
         if (vr.ExcludedCount > 0) summary += $" · 제외 {vr.ExcludedCount}행";
+        if (vr.NotMatchedCount > 0) summary += $" · 분류 외 {vr.NotMatchedCount}행";
         summary += $" · 파일명 {vr.FileName}";
         _lblPreviewSummary.Text = summary;
-        _tip.SetToolTip(_lblPreviewSummary, summary + "\n" + string.Join("\n", vr.Warnings));
+        _tip.SetToolTip(_lblPreviewSummary, summary + "\n분류 기준: " + vendor.FilterSummary + "\n" + string.Join("\n", vr.Warnings));
 
         var warnParts = new List<string>();
         if (vr.ExcludedByReason.Count > 0)
@@ -764,7 +765,7 @@ public sealed class PurchaseUploadView : SecondaryViewBase
             string cols = vendor.Columns.Count > 0 ? string.Join(" · ", vendor.Columns.Select(c => c.Header)) : "(컬럼 없음)";
             _lblColumns = new Label
             {
-                Text = cols, Font = Theme.Caption, ForeColor = Theme.TextSecondary, BackColor = Theme.SurfaceSubtle,
+                Text = vendor.FilterSummary + " · " + cols, Font = Theme.Caption, ForeColor = Theme.TextSecondary, BackColor = Theme.SurfaceSubtle,
                 AutoSize = false, AutoEllipsis = true, UseMnemonic = false, Cursor = Cursors.Hand,
             };
             _badge = new TossBadge { BackColor = Theme.SurfaceSubtle, Height = 26 };
@@ -779,11 +780,16 @@ public sealed class PurchaseUploadView : SecondaryViewBase
             else { statusText = $"{result.IncludedCount}행"; kind = TossBadgeKind.Success; }
             _badge.Set(statusText, kind);
 
-            string rowTip = vendor.Name + "\n컬럼: " + cols;
+            string rowTip = vendor.Name + "\n분류: " + vendor.FilterSummary + "\n컬럼: " + cols;
             if (result != null)
             {
-                rowTip += "\n" + result.FileName + $"\n포함 {result.IncludedCount}행" + (result.ExcludedCount > 0 ? $" · 제외 {result.ExcludedCount}행" : "");
+                rowTip += "\n" + result.FileName + $"\n포함 {result.IncludedCount}행" + (result.ExcludedCount > 0 ? $" · 제외 {result.ExcludedCount}행" : "")
+                         + (result.NotMatchedCount > 0 ? $" · 분류 외 {result.NotMatchedCount}행" : "");
                 if (result.Warnings.Count > 0) rowTip += "\n" + string.Join("\n", result.Warnings);
+            }
+            else if (vendor.FilterKeywords.Trim().Length > 0)
+            {
+                rowTip += "\n(분류 외 행은 이 매입처 파일에 들어가지 않습니다)";
             }
             tip.SetToolTip(this, rowTip);
             tip.SetToolTip(Switch, vendor.Enabled ? "끄면 이 매입처 파일을 만들지 않아요." : "켜면 이 매입처 파일을 만들어요.");

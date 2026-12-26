@@ -25,8 +25,8 @@ public sealed class PurchaseConfigView : SecondaryViewBase
     private readonly Dictionary<string, TossButton> _vendorButtons = new();
 
     // right — 매입처 기본 정보
-    private readonly Label _lblVName, _lblVPattern, _lblVPatternHint, _lblVExt, _lblVEnabled;
-    private readonly TossTextField _txtVName, _txtVPattern;
+    private readonly Label _lblVName, _lblVPattern, _lblVPatternHint, _lblVExt, _lblVEnabled, _lblVFilterCol, _lblVFilterKw;
+    private readonly TossTextField _txtVName, _txtVPattern, _txtVFilterCol, _txtVFilterKw;
     private readonly TossSegmentedControl _segExt;
     private readonly TossSwitch _swEnabled;
 
@@ -43,8 +43,8 @@ public sealed class PurchaseConfigView : SecondaryViewBase
     private readonly TossTextField _txtHeader, _txtSrcCol, _txtSrcFmt, _txtConst, _txtTpl;
     private readonly TossTextField _txtLkSrc, _txtLkTarget, _txtLkReturn, _txtLkMin;
     private readonly TossSegmentedControl _segKind;
-    private readonly Label _lblSwNumber, _lblSwSkip, _lblKindHint;
-    private readonly TossSwitch _swNumber, _swSkip;
+    private readonly Label _lblSwNumber, _lblSwSkip, _lblSwBracket, _lblKindHint;
+    private readonly TossSwitch _swNumber, _swSkip, _swBracket;
 
     // bottom
     private readonly Label _lblMessage;
@@ -65,7 +65,7 @@ public sealed class PurchaseConfigView : SecondaryViewBase
 
     public PurchaseConfigView() : base("매입처 · 컬럼 설정")
     {
-        SetSubtitle("매입처를 추가·삭제하고, 매입처별 출력 컬럼과 값을 만드는 규칙을 바꿀 수 있어요.");
+        SetSubtitle("매입처를 추가·삭제하고, 품목명 분류 태그와 매입처별 출력 컬럼·값 규칙을 바꿀 수 있어요.");
 
         // ---------- left: vendor list ----------
         _lblVendors = MakeLabel("매입처", Theme.SectionTitle, Theme.TextPrimary);
@@ -78,14 +78,20 @@ public sealed class PurchaseConfigView : SecondaryViewBase
 
         // ---------- right: vendor fields ----------
         _lblVName = MakeLabel("매입처 이름", Theme.Caption, Theme.TextSecondary);
+        _lblVFilterCol = MakeLabel("분류 컬럼", Theme.Caption, Theme.TextSecondary);
+        _lblVFilterKw = MakeLabel("포함 키워드 (대소문자 무시 · 쉼표로 여러 개)", Theme.Caption, Theme.TextSecondary);
         _lblVPattern = MakeLabel("파일명 규칙 (확장자 제외)", Theme.Caption, Theme.TextSecondary);
-        _lblVPatternHint = MakeLabel("토큰: {매입처} {오늘} {시작일} {종료일}  ·  예: {매입처}_매입업로드_{오늘} / {오늘:yyMMdd}", Theme.Micro, Theme.TextMuted);
-        _txtVName = new TossTextField { Height = 40, MaxLength = 40 };
-        _txtVPattern = new TossTextField { Height = 40, MaxLength = 120 };
+        _lblVPatternHint = MakeLabel("토큰: {매입처} {오늘} {시작일} {종료일}  ·  날짜 예: {오늘:yyMMdd}", Theme.Micro, Theme.TextMuted);
+        _txtVName = new TossTextField { Height = 36, MaxLength = 40 };
+        _txtVFilterCol = new TossTextField { Height = 36, MaxLength = 40 };
+        _txtVFilterKw = new TossTextField { Height = 36, MaxLength = 120 };
+        _txtVPattern = new TossTextField { Height = 36, MaxLength = 120 };
         _lblVExt = MakeLabel("파일 형식", Theme.Caption, Theme.TextSecondary);
         _segExt = new TossSegmentedControl { Options = new[] { "xlsx", "xls" }, Font = Theme.Label, Height = 34, Width = 150 };
         _lblVEnabled = MakeLabel("사용", Theme.Caption, Theme.TextSecondary);
         _swEnabled = new TossSwitch();
+        _tip.SetToolTip(_txtVFilterCol, "매입처를 나눌 기준 컬럼입니다. (예: 품목명)\n이 컬럼 값에 포함 키워드가 하나라도 있어야 이 매입처 파일에 들어갑니다.");
+        _tip.SetToolTip(_txtVFilterKw, "매입처 분류 키워드. 쉼표로 여러 개(OR) 쓸 수 있고 대소문자를 구분하지 않습니다.\n예: (c)  →  품목명에 (C) 또는 (c)가 들어간 행만 이 매입처 대상\n비우면 분류하지 않고 모든 행을 대상으로 합니다.");
 
         _txtVName.InputTextChanged += (_, _) =>
         {
@@ -93,6 +99,20 @@ public sealed class PurchaseConfigView : SecondaryViewBase
             var v = SelectedVendor; if (v == null) return;
             v.Name = _txtVName.Value;
             if (_vendorButtons.TryGetValue(v.Id, out var btn)) btn.Text = string.IsNullOrWhiteSpace(v.Name) ? "(이름 없음)" : v.Name;
+            SetMessage("", false);
+        };
+        _txtVFilterCol.InputTextChanged += (_, _) =>
+        {
+            if (_binding) return;
+            var v = SelectedVendor; if (v == null) return;
+            v.FilterColumn = _txtVFilterCol.Value;
+            SetMessage("", false);
+        };
+        _txtVFilterKw.InputTextChanged += (_, _) =>
+        {
+            if (_binding) return;
+            var v = SelectedVendor; if (v == null) return;
+            v.FilterKeywords = _txtVFilterKw.Value;
             SetMessage("", false);
         };
         _txtVPattern.InputTextChanged += (_, _) =>
@@ -162,17 +182,19 @@ public sealed class PurchaseConfigView : SecondaryViewBase
         _txtLkMin = MakeColField();
         _lblSwNumber = MakeSmallLabel("숫자로 저장", Theme.SurfaceSubtle);
         _lblSwSkip = MakeSmallLabel("비어 있으면 행 제외", Theme.SurfaceSubtle);
+        _lblSwBracket = MakeSmallLabel("괄호 코드 사용", Theme.SurfaceSubtle);
         _swNumber = new TossSwitch { BackColor = Theme.SurfaceSubtle };
         _swSkip = new TossSwitch { BackColor = Theme.SurfaceSubtle };
+        _swBracket = new TossSwitch { BackColor = Theme.SurfaceSubtle };
         _lblKindHint = MakeLabel("", Theme.Caption, Theme.TextSecondary, Theme.SurfaceSubtle);
 
         _colCard.Controls.AddRange(new Control[]
         {
-            _lblColTitle, _lblHeader, _txtHeader, _lblKind, _segKind,
+            _lblColTitle, _lblKindHint, _lblHeader, _txtHeader, _lblKind, _segKind,
             _lblSrcCol, _txtSrcCol, _lblSrcFmt, _txtSrcFmt,
             _lblConst, _txtConst, _lblTpl, _txtTpl,
             _lblLkSrc, _txtLkSrc, _lblLkTarget, _txtLkTarget, _lblLkReturn, _txtLkReturn, _lblLkMin, _txtLkMin,
-            _lblSwNumber, _swNumber, _lblSwSkip, _swSkip, _lblKindHint,
+            _lblSwNumber, _swNumber, _lblSwSkip, _swSkip, _lblSwBracket, _swBracket,
         });
 
         _txtHeader.InputTextChanged += (_, _) => EditColumn(c => c.Header = _txtHeader.Value, updateHeader: true);
@@ -224,6 +246,13 @@ public sealed class PurchaseConfigView : SecondaryViewBase
             c.SkipRowIfEmpty = _swSkip.Checked;
             UpdateGridRow(_selectedColumnIndex);
         };
+        _swBracket.CheckedChanged += (_, _) =>
+        {
+            if (_binding) return;
+            var c = SelectedColumn; if (c == null) return;
+            c.FallbackBracketCode = _swBracket.Checked;
+            UpdateGridRow(_selectedColumnIndex);
+        };
 
         // bottom
         _lblMessage = MakeLabel("", Theme.Caption, Theme.TextSecondary);
@@ -244,12 +273,14 @@ public sealed class PurchaseConfigView : SecondaryViewBase
         _tip.SetToolTip(_txtVPattern, "파일명 규칙(확장자 제외). 사용 가능한 토큰: {매입처}, {오늘}, {시작일}, {종료일}\n날짜 서식 지정 예: {오늘:yyMMdd}\n기본값: {매입처}_매입업로드_{오늘}");
         _tip.SetToolTip(_swNumber, "켜면 엑셀에 숫자 셀로 저장합니다. (수량·주문량 등)");
         _tip.SetToolTip(_swSkip, "켜면 이 컬럼 값이 비어 있는 행은 출력 파일에서 제외합니다. (예: 상품코드 없음, 관리처 매칭 실패)");
+        _tip.SetToolTip(_swBracket, "원본 컬럼 값이 비어 있으면 품목명 안의 괄호 숫자를 대신 사용합니다.\n예: 품목명 '(C) [439627] ★4팩발주 …' → 값 439627\n(대기업품목코드가 비어 있는 행 보완용)");
 
         // 컨트롤은 모두 본문(Body) 안에 배치한다. (좌표는 Body 기준)
         Body.Controls.AddRange(new Control[]
         {
             _lblVendors, _vendorListPanel, _btnAddVendor, _btnRemoveVendor,
-            _lblVName, _txtVName, _lblVPattern, _txtVPattern, _lblVPatternHint, _lblVExt, _segExt, _lblVEnabled, _swEnabled,
+            _lblVName, _txtVName, _lblVFilterCol, _txtVFilterCol, _lblVFilterKw, _txtVFilterKw,
+            _lblVPattern, _txtVPattern, _lblVPatternHint, _lblVExt, _segExt, _lblVEnabled, _swEnabled,
             _lblColumns, _btnAddCol, _btnDelCol, _btnUpCol, _btnDownCol, _grid, _colCard,
             _lblMessage, _btnDefaults, _btnSave,
         });
@@ -431,12 +462,16 @@ public sealed class PurchaseConfigView : SecondaryViewBase
         var v = SelectedVendor;
         bool has = v != null;
         _txtVName.Enabled = has;
+        _txtVFilterCol.Enabled = has;
+        _txtVFilterKw.Enabled = has;
         _txtVPattern.Enabled = has;
         _segExt.Enabled = has;
         _swEnabled.Enabled = has;
         bool old = _binding;
         _binding = true;
         _txtVName.Value = v?.Name ?? "";
+        _txtVFilterCol.Value = v?.FilterColumn ?? "";
+        _txtVFilterKw.Value = v?.FilterKeywords ?? "";
         _txtVPattern.Value = v?.FileNamePattern ?? "";
         _segExt.SetSelectedIndexSilent(v != null && v.Extension == "xls" ? 1 : 0);
         _swEnabled.SetCheckedSilent(v?.Enabled ?? false);
@@ -561,6 +596,7 @@ public sealed class PurchaseConfigView : SecondaryViewBase
         _txtLkMin.Value = c.MinSimilarity.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
         _swNumber.SetCheckedSilent(c.AsNumber);
         _swSkip.SetCheckedSilent(c.SkipRowIfEmpty);
+        _swBracket.SetCheckedSilent(c.FallbackBracketCode);
         _binding = old;
         UpdateKindVisibility();
         UpdateColumnButtons();
@@ -578,6 +614,7 @@ public sealed class PurchaseConfigView : SecondaryViewBase
 
         _lblSrcCol.Visible = _txtSrcCol.Visible = src;
         _lblSrcFmt.Visible = _txtSrcFmt.Visible = src;
+        _lblSwBracket.Visible = _swBracket.Visible = src;
         _lblConst.Visible = _txtConst.Visible = con;
         _lblTpl.Visible = _txtTpl.Visible = tpl;
         _lblLkSrc.Visible = _txtLkSrc.Visible = lk;
@@ -670,7 +707,7 @@ public sealed class PurchaseConfigView : SecondaryViewBase
         RebuildVendorList(); BindVendorFields(); RebuildGrid();
         _binding = false; _bindingGrid = false;
         BindColumnFields(); UpdateColumnButtons();
-        SetMessage("기본 매입처 구성(CJ프레시웨이 · 동원홈푸드)으로 되돌렸습니다. [저장]을 눌러야 반영됩니다.", false);
+        SetMessage("기본 매입처 구성(CJ프레시웨이 · 동원홈푸드 · 푸디스트 · 삼성웰스토리)으로 되돌렸습니다. [저장]을 눌러야 반영됩니다.", false);
         LayoutEditor();
     }
 
@@ -688,6 +725,11 @@ public sealed class PurchaseConfigView : SecondaryViewBase
             string name = (v.Name ?? "").Trim();
             if (name.Length == 0) { SetMessage("매입처 이름을 입력해 주세요.", true); FocusVendorField(v, _txtVName); return; }
             if (!names.Add(name)) { SetMessage($"매입처 이름이 겹칩니다: {name}", true); FocusVendorField(v, _txtVName); return; }
+            if (v.GetFilterKeywords().Count > 0 && string.IsNullOrWhiteSpace(v.FilterColumn))
+            {
+                SetMessage($"매입처 '{name}'에 분류 키워드를 쓰려면 분류 컬럼을 입력해 주세요. (예: 품목명)", true);
+                FocusVendorField(v, _txtVFilterCol); return;
+            }
             if (v.Columns.Count == 0) { SetMessage($"매입처 '{name}'에 컬럼이 없습니다. 컬럼을 1개 이상 추가해 주세요.", true); FocusVendorField(v, _btnAddCol); return; }
             var headers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < v.Columns.Count; i++)
@@ -770,7 +812,7 @@ public sealed class PurchaseConfigView : SecondaryViewBase
         int RW = Math.Max(300, W - RX);
 
         // bottom row (좌우 버튼을 같은 높이에 맞춘다)
-        int cardY = 286;
+        int cardY = 288;
         int bottomY = Math.Min(cardY + 180 + 10, Math.Max(0, H - 42));
 
         // left
@@ -780,27 +822,40 @@ public sealed class PurchaseConfigView : SecondaryViewBase
         _btnRemoveVendor.Bounds = new Rectangle(LW - 118, bottomY, 118, 36);
         LayoutVendorButtons();
 
-        // right row 1: name + filename pattern
-        _lblVName.Bounds = new Rectangle(RX, 0, 250, 16);
-        _txtVName.Bounds = new Rectangle(RX, 18, 250, 40);
-        _lblVPattern.Bounds = new Rectangle(RX + 266, 0, RW - 266, 16);
-        _txtVPattern.Bounds = new Rectangle(RX + 266, 18, RW - 266, 40);
-        _lblVPatternHint.Bounds = new Rectangle(RX + 266, 60, RW - 266, 14);
+        // right row 1: name + filter column + filter keywords
+        const int nameW = 230, filterW = 170, fieldGap = 16;
+        int f2x = RX + nameW + fieldGap;
+        int f3x = f2x + filterW + fieldGap;
+        int f3w = Math.Max(120, RX + RW - f3x);
+        _lblVName.Bounds = new Rectangle(RX, 0, nameW, 16);
+        _txtVName.Bounds = new Rectangle(RX, 16, nameW, 36);
+        _lblVFilterCol.Bounds = new Rectangle(f2x, 0, filterW, 16);
+        _txtVFilterCol.Bounds = new Rectangle(f2x, 16, filterW, 36);
+        _lblVFilterKw.Bounds = new Rectangle(f3x, 0, f3w, 16);
+        _txtVFilterKw.Bounds = new Rectangle(f3x, 16, f3w, 36);
 
-        // right row 2: format + switch
-        _lblVExt.Bounds = new Rectangle(RX, 68, 80, 16);
-        _segExt.Bounds = new Rectangle(RX, 84, 150, 34);
-        _lblVEnabled.Bounds = new Rectangle(RX + 176, 89, 40, 18);
-        _swEnabled.Bounds = new Rectangle(RX + 218, 84, 50, 30);
+        // right row 2: filename pattern + format + enabled switch
+        const int segW = 150, enabledW = 40, swW = 50, between = 16, groupGap = 14;
+        int swX = RX + RW - swW;
+        int enX = swX - between - enabledW;
+        int segX = enX - groupGap - segW;
+        int patW = Math.Max(160, segX - 24 - RX);
+        _lblVPattern.Bounds = new Rectangle(RX, 58, patW, 16);
+        _txtVPattern.Bounds = new Rectangle(RX, 74, patW, 36);
+        _lblVPatternHint.Bounds = new Rectangle(RX, 110, patW, 14);
+        _lblVExt.Bounds = new Rectangle(segX, 58, segW, 16);
+        _segExt.Bounds = new Rectangle(segX, 74, segW, 34);
+        _lblVEnabled.Bounds = new Rectangle(enX, 80, enabledW, 18);
+        _swEnabled.Bounds = new Rectangle(swX, 74, swW, 30);
 
         // right row 3: columns grid
-        _lblColumns.Bounds = new Rectangle(RX, 122, 220, 22);
+        _lblColumns.Bounds = new Rectangle(RX, 130, 220, 22);
         int bx = RX + RW;
-        _btnDownCol.Bounds = new Rectangle(bx - 60, 121, 60, 28); bx -= 60 + 4;
-        _btnUpCol.Bounds = new Rectangle(bx - 52, 121, 52, 28); bx -= 52 + 4;
-        _btnDelCol.Bounds = new Rectangle(bx - 56, 121, 56, 28); bx -= 56 + 4;
-        _btnAddCol.Bounds = new Rectangle(bx - 84, 121, 84, 28);
-        _grid.Bounds = new Rectangle(RX, 152, RW, 124);
+        _btnDownCol.Bounds = new Rectangle(bx - 60, 129, 60, 28); bx -= 60 + 4;
+        _btnUpCol.Bounds = new Rectangle(bx - 52, 129, 52, 28); bx -= 52 + 4;
+        _btnDelCol.Bounds = new Rectangle(bx - 56, 129, 56, 28); bx -= 56 + 4;
+        _btnAddCol.Bounds = new Rectangle(bx - 84, 129, 84, 28);
+        _grid.Bounds = new Rectangle(RX, 158, RW, 124);
 
         int[] fixedCols = { 46, 124, 96, 400, 56, 78 };
         bool vscroll = _work.Vendors.Any(v => v.Id == _selectedVendorId && v.Columns.Count > 2);
@@ -833,8 +888,10 @@ public sealed class PurchaseConfigView : SecondaryViewBase
         const int ly = 88, fy = 104;
         _lblSrcCol.Bounds = new Rectangle(14, ly, 196, 16);
         _txtSrcCol.Bounds = new Rectangle(14, fy, 196, 36);
-        _lblSrcFmt.Bounds = new Rectangle(222, ly, 220, 16);
+        _lblSrcFmt.Bounds = new Rectangle(222, ly, 212, 16);
         _txtSrcFmt.Bounds = new Rectangle(222, fy, 180, 36);
+        _lblSwBracket.Bounds = new Rectangle(442, ly, 110, 16);
+        _swBracket.Bounds = new Rectangle(556, fy - 8, 50, 30);
 
         _lblConst.Bounds = new Rectangle(14, ly, 220, 16);
         _txtConst.Bounds = new Rectangle(14, fy, 320, 36);

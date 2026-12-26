@@ -35,6 +35,8 @@ public sealed class PurchaseVendorResult
     public int TotalSourceRows { get; set; }
     public int IncludedCount { get; set; }
     public int ExcludedCount { get; set; }
+    /// <summary>매입처 분류 키워드에 해당하지 않아 이 매입처 대상이 아닌 원본 행 수.</summary>
+    public int NotMatchedCount { get; set; }
     public List<PurchasePreviewRow> Rows { get; init; } = new();
     public Dictionary<string, int> ExcludedByReason { get; init; } = new();
     public List<string> Warnings { get; init; } = new();
@@ -236,6 +238,23 @@ public static class PurchaseUploadService
             if (seenMissingCols.Add(col)) Warn($"품목리스트에 '{col}' 컬럼이 없습니다.");
         }
 
+        // 매입처 분류 규칙(예: 품목명에 '(c)' 포함) — 키워드가 비어 있으면 모든 행이 대상
+        var filterKeywords = vendor.GetFilterKeywords();
+        if (filterKeywords.Count > 0)
+        {
+            if (vendor.FilterColumn.Length == 0)
+            {
+                vr.HasErrors = true;
+                Warn("매입처 분류 컬럼이 비어 있습니다. (예: 품목명)");
+            }
+            else if (source.FindColumn(vendor.FilterColumn) == null)
+            {
+                MissingSourceColumn(vendor.FilterColumn);
+            }
+        }
+        if (vendor.UsesBracketFallback && source.FindColumn("품목명") == null)
+            MissingSourceColumn("품목명");
+
         LookupRule GetRule(PurchaseColumnConfig col)
         {
             if (dealers == null) return new LookupRule(col) { DealerMissing = true };
@@ -295,6 +314,23 @@ public static class PurchaseUploadService
         foreach (var row in source.Rows)
         {
             rowNumber++;
+
+            // 매입처 분류: 지정한 컬럼 값에 키워드 중 하나라도 포함(대소문자 무시)되어야 이 매입처 대상이다.
+            if (filterKeywords.Count > 0 && vendor.FilterColumn.Length > 0)
+            {
+                string filterValue = source.Get(row, vendor.FilterColumn);
+                bool matched = false;
+                foreach (var kw in filterKeywords)
+                {
+                    if (filterValue.IndexOf(kw, StringComparison.OrdinalIgnoreCase) >= 0) { matched = true; break; }
+                }
+                if (!matched)
+                {
+                    vr.NotMatchedCount++;
+                    continue;
+                }
+            }
+
             var values = new Dictionary<string, string>(StringComparer.Ordinal);
             string? excludeReason = null;
             string includedDealerKey = "";
@@ -324,6 +360,12 @@ public static class PurchaseUploadService
                                 val = PurchaseDateUtil.Format(raw, col.DateFormat);
                             }
                             else val = raw.Trim();
+                            // 대기업품목코드가 비어 있어도 품목명에 괄호 숫자(예: [439627])가 있으면 그 값을 사용한다.
+                            if (val.Length == 0 && col.FallbackBracketCode)
+                            {
+                                string bracketCode = ExtractBracketCode(source.Get(row, "품목명"));
+                                if (bracketCode.Length > 0) val = bracketCode;
+                            }
                             break;
                         }
                     case PurchaseColumnKinds.Constant:
@@ -420,6 +462,18 @@ public static class PurchaseUploadService
         vr.FileName = PurchaseFileName.Build(vendor, today, vr.MinDate, vr.MaxDate);
         vr.Warnings.AddRange(warnings);
         return vr;
+    }
+
+    private static readonly Regex BracketCodeRegex = new(@"\[\s*(\d+)\s*\]", RegexOptions.Compiled);
+    private static readonly Regex ParenCodeRegex = new(@"\(\s*(\d+)\s*\)", RegexOptions.Compiled);
+
+    /// <summary>품목명 안의 괄호 숫자(예: "[439627]" 우선, 없으면 "(439627)") 중 첫 값을 꺼낸다.</summary>
+    public static string ExtractBracketCode(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        var m = BracketCodeRegex.Match(text);
+        if (!m.Success) m = ParenCodeRegex.Match(text);
+        return m.Success ? m.Groups[1].Value : "";
     }
 
     private static string Key(PurchaseColumnConfig col)
